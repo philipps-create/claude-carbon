@@ -69,8 +69,11 @@ case "$(cc_pr_consent_get "$DATA_DIR" "$KEY")" in
     [ "$KIND" = "create" ] || exit 0
     cc_pr_consent_set "$DATA_DIR" "$KEY" asked || exit 0
     REPORT="${SCRIPT_DIR}/generate-pr-report.sh"
-    jq -cn --arg report "$REPORT" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext:
-      ("claude-carbon: this repository asks for a carbon report on its pull requests (CLAUDE_CARBON_PR in its .claude/settings.json). The user has not chosen yet for this repository, and nothing has been posted. Ask them once, in one short question: do they want the report of their own local Claude Code sessions on a branch (CO2 estimate, API-price cost, tokens) posted as one comment on their pull requests of this repository, under their own GitHub account, and kept up to date when they push? Never run either command below unless the user typed that answer themselves in this conversation. If they do not answer, do nothing: they will not be asked again.\nIf they say yes, run from this repository:\nbash " + ($report | @sh) + " --consent yes\nIf they say no, run:\nbash " + ($report | @sh) + " --consent never")}}' 2>/dev/null
+    SUB=""
+    # Copilot CLI: through the adapter, which points the report at Copilot's database
+    if [ "$CC_HOST" = "copilot" ]; then REPORT="$(cd "${SCRIPT_DIR}/.." && pwd)/copilot/run.sh"; SUB=" pr"; fi
+    jq -cn --arg report "$REPORT" --arg sub "$SUB" --arg host "$CC_HOST_NAME" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext:
+      ("claude-carbon: this repository asks for a carbon report on its pull requests (CLAUDE_CARBON_PR in its .claude/settings.json). The user has not chosen yet for this repository, and nothing has been posted. Ask them once, in one short question: do they want the report of their own local " + $host + " sessions on a branch (CO2 estimate, API-price cost, tokens) posted as one comment on their pull requests of this repository, under their own GitHub account, and kept up to date when they push? Never run either command below unless the user typed that answer themselves in this conversation. If they do not answer, do nothing: they will not be asked again.\nIf they say yes, run from this repository:\nbash " + ($report | @sh) + $sub + " --consent yes\nIf they say no, run:\nbash " + ($report | @sh) + $sub + " --consent never")}}' 2>/dev/null
     ;;
 esac
 exit 0

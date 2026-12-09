@@ -1,0 +1,10 @@
+{
+  "_about": "Non-Claude GitHub Copilot CLI models use the direct model-specific input and generated-token CO2e factors published by TokenClimate, fetched from the model page at runtime and cached locally. No price proxy is used. An unavailable factor means 0 gCO2e until the page can supply one or the model is mapped. Claude models continue to use data/factors.json.",
+  "_source": "https://tokenclimate.com/en/models?ref=github",
+  "_data_format": "Server-rendered model pages expose a Schema.org Dataset JSON-LD block (output gCO2e/Mtok, methodology version, date) and a FAQPage JSON-LD block (input gCO2e/Mtok, confidence). The adapter reads those structured fields, not display markup or an undocumented API. Factors are estimates; responses and their confidence/version metadata are kept in the local cache.",
+  "_units": "input/output: gCO2e per million tokens. cache_read_factor: fraction of the model input factor applied to cached input. The separate billing figure is Copilot AIC from each session.usage_record.",
+  "cache_read_factor": 0.08,
+  "_model_aliases": "Keys are lower-case Copilot model ids after normalization (dots and underscores become dashes); values are TokenClimate /en/models page slugs. Most ids map automatically. Add an alias here when the Copilot id and registry slug differ.",
+  "model_aliases": {},
+  "_cache": "Runtime responses are cached in ~/.copilot/claude-carbon/tokenclimate/<slug>.json for 86400 seconds by default. A stale successful factor is used if the site is temporarily unavailable. The status line reads cache only; persistence/backfill/report may refresh. Missing model or unavailable site without a cached factor yields 0 CO2, never a price-derived estimate."
+}

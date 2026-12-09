@@ -35,6 +35,9 @@ REPO_URL="https://github.com/gwittebolle/claude-carbon"
 # to this PNG on main (drawn by scripts/render-mascot.mjs): never rename or move it.
 MOLECULE_IMG='<a href="https://github.com/gwittebolle/claude-carbon"><img src="https://raw.githubusercontent.com/gwittebolle/claude-carbon/main/docs/molecule-pr.png" height="16" alt="claude-carbon"></a>'
 MARKER="<!-- claude-carbon-dev-report -->"
+# Copilot CLI sessions get a comment of their own: a developer who also uses Claude Code
+# keeps both reports, neither overwriting the other.
+[ "$CC_HOST" = "copilot" ] && MARKER="<!-- claude-carbon-dev-report-copilot -->"
 
 DRY_RUN=0
 PR_GIVEN=0
@@ -161,7 +164,7 @@ if [ "$SUMMARY" = "1" ]; then
     case "$SUM_PR" in ''|*[!0-9]*) continue ;; esac
     # The report itself: a comment that opens with the marker, not one that quotes it
     if ! SUM_LINE="$(gh api "repos/${SUM_REPO}/issues/${SUM_PR}/comments?per_page=100" \
-      --jq '[.[] | select(.body | startswith("<!-- claude-carbon-dev-report -->"))][0] | select(. != null) | .user.login + "\t" + ((.body | split("\n") | map(sub("\r$"; "") | select(startswith("| **"))))[0] // "")' 2>/dev/null)"; then
+      --jq '[.[] | select(.body | startswith("'"${MARKER}"'"))][0] | select(. != null) | .user.login + "\t" + ((.body | split("\n") | map(sub("\r$"; "") | select(startswith("| **"))))[0] // "")' 2>/dev/null)"; then
       SUM_FAILED=$((SUM_FAILED + 1))
       continue
     fi
@@ -169,7 +172,7 @@ if [ "$SUMMARY" = "1" ]; then
     SUM_CELLS="${SUM_LINE#*"$TAB"}"
     # grams, dollars, sessions out of "| **575 g** | $17.26 | 1.6M | 90.9M | 1 |"
     SUM_PARSED="$(printf '%s\n' "$SUM_CELLS" | LC_ALL=C awk -F '|' '
-      { co2 = $2; gsub(/[* ]/, "", co2); cost = $3; gsub(/[$ ]/, "", cost); n = $6; gsub(/ /, "", n)
+      { co2 = $2; gsub(/[* ]/, "", co2); cost = $3; gsub(/[$ ]|AIC/, "", cost); n = $6; gsub(/ /, "", n)
         g = -1
         if (co2 ~ /^[0-9.]+kg$/) { sub(/kg$/, "", co2); g = co2 * 1000 }
         else if (co2 ~ /^[0-9.]+g$/) { sub(/g$/, "", co2); g = co2 + 0 }
@@ -195,7 +198,7 @@ SUMMARY_LIST
     exit 0
   fi
   echo "Carbon reports on the merged pull requests of ${SUM_REPO}${SINCE:+ since ${SINCE}}"
-  echo "Each figure is what its author posted: their local Claude Code sessions on the PR's branch."
+  echo "Each figure is what its author posted: their local ${CC_HOST_NAME} sessions on the PR's branch."
   echo ""
   sum_table() { # $1 = what to group by (1 the month merged, 2 the author), $2 = heading
     printf '%-22s %5s %9s %10s %10s\n' "$2" "PRs" "Sessions" "CO2e" "Cost"
@@ -203,7 +206,7 @@ SUMMARY_LIST
       { k = (f == 1) ? substr($1, 1, 7) : $2; prs[k]++; g[k] += $3; c[k] += $4; s[k] += $5 }
       END { for (k in prs) printf "%s\t%d\t%d\t%.0f\t%.2f\n", k, prs[k], s[k], g[k], c[k] }' \
       | LC_ALL=C sort | while IFS="$TAB" read -r K P S G C; do
-        printf '%-22s %5s %9s %10s %10s\n' "$K" "$P" "$S" "$(format_co2 "$G")" "\$${C}"
+        printf '%-22s %5s %9s %10s %10s\n' "$K" "$P" "$S" "$(format_co2 "$G")" "$(cc_fmt_cost "$C")"
       done
   }
   sum_table 1 "Month merged"
@@ -212,7 +215,7 @@ SUMMARY_LIST
   echo ""
   printf '%s' "$SUM_ROWS" | LC_ALL=C awk -F '\t' '{ g += $3; c += $4; s += $5 } END { printf "%d\t%d\t%.0f\t%.2f\n", NR, s, g, c }' \
     | while IFS="$TAB" read -r P S G C; do
-        echo "Total: ${P} PRs, ${S} sessions, $(format_co2 "$G") CO2e, \$${C} at API list price."
+        echo "Total: ${P} PRs, ${S} sessions, $(format_co2 "$G") CO2e, $(cc_fmt_cost "$C")$([ "$CC_HOST" = "copilot" ] || printf ' at API list price')."
       done
   [ "$SUM_UNREAD" -gt 0 ] && echo "${SUM_UNREAD} comment(s) could not be read (an older format, edited, or posted by a bot) and are left out."
   [ "$SUM_FAILED" -gt 0 ] && echo "${SUM_FAILED} pull request(s) could not be fetched (gh api failed) and are left out: the totals are partial, run it again."
@@ -451,7 +454,7 @@ PER_MODEL="SELECT s.session_id AS session_id, 1 AS sign,
 MODEL_ROWS=""
 while IFS="$(printf '\t')" read -r MODEL M_N M_IN M_CW M_CR M_OUT M_CO2 M_COST; do
   [ -n "$MODEL" ] || continue
-  MODEL_ROWS="${MODEL_ROWS}| \`${MODEL}\` | ${M_N} | $(format_tokens "$M_IN") | $(format_tokens "$M_CW") | $(format_tokens "$M_CR") | $(format_tokens "$M_OUT") | $(format_co2 "$M_CO2") | \$$(echo "$M_COST" | awk '{printf "%.2f", $1}') |
+  MODEL_ROWS="${MODEL_ROWS}| \`${MODEL}\` | ${M_N} | $(format_tokens "$M_IN") | $(format_tokens "$M_CW") | $(format_tokens "$M_CR") | $(format_tokens "$M_OUT") | $(format_co2 "$M_CO2") | $(cc_fmt_cost "$M_COST") |
 "
 done <<EOF
 $(sqlite3 -separator "$(printf '\t')" "$DB_PATH" "SELECT model, COUNT(DISTINCT CASE WHEN sign > 0 THEN session_id END), COALESCE(SUM(sign * inp), 0) - COALESCE(SUM(sign * cw), 0), COALESCE(SUM(sign * cw), 0), COALESCE(SUM(sign * cr), 0), COALESCE(SUM(sign * outp), 0), COALESCE(SUM(sign * co2), 0), COALESCE(SUM(sign * cost), 0) FROM (${PER_MODEL}) GROUP BY model HAVING MIN(sign) > 0 OR SUM(sign * (inp + cr + outp)) > 0 ORDER BY SUM(sign * co2) DESC;")
@@ -459,7 +462,9 @@ EOF
 
 # ── Format ──────────────────────────────────────────────────
 CO2_DISPLAY="$(format_co2 "$TOTAL_CO2")"
-COST_DISPLAY="\$$(echo "$TOTAL_COST" | LC_ALL=C awk '{printf "%.2f", $1}')"
+COST_DISPLAY="$(cc_fmt_cost "$TOTAL_COST")"
+COST_NOTE="*API list price of the equivalent usage; a subscription bills its flat fee instead."
+[ "$CC_HOST" = "copilot" ] && COST_NOTE="*GitHub Copilot AI credits (AIC) the sessions used. Non-Claude model CO2 uses TokenClimate's published per-model factors."
 TOKENS_DISPLAY="$(format_tokens "$TOTAL_TOKENS")"
 CACHE_READ_DISPLAY="$(format_tokens "$TOTAL_CACHE_READ")"
 
@@ -487,11 +492,22 @@ if [ "${N_ELSEWHERE:-0}" -gt 0 ] 2>/dev/null; then
 "
 fi
 
+MISSING_FACTORS_LINE=""
+if [ "$CC_HOST" = "copilot" ]; then
+  MISSING_MODELS="$(sqlite3 "$DB_PATH" "SELECT DISTINCT REPLACE(REPLACE(f.model, char(10), ' '), char(13), ' ') FROM copilot_missing_factors f JOIN sessions s ON s.session_id = f.session_id WHERE ${BASE} ORDER BY f.model;" 2>/dev/null || true)"
+  if [ -n "$MISSING_MODELS" ]; then
+    MISSING_MODELS="$(printf '%s\n' "$MISSING_MODELS" | awk 'NR > 1 { printf ", " } { printf "%s", $0 } END { print "" }')"
+    MISSING_FACTORS_LINE="
+<sub>No TokenClimate factor is available for ${MISSING_MODELS}; their tokens are kept, but their CO2 is 0 until a factor is mapped or published.</sub>
+"
+  fi
+fi
+
 # Same tone contract as the CI action's comment: figures only, no score, no
 # threshold, no judgement, no em-dash. "Estimated", the methodology link and
 # the "turn off" link are invariants.
 BODY="${MARKER}
-**Claude Code carbon report** · developing this PR
+**${CC_HOST_NAME} carbon report** · developing this PR
 
 | CO2e | Cost* | Tokens (in + cache write + out) | Cache reads | Sessions |
 |---|---|---|---|---|
@@ -507,9 +523,10 @@ ${EQUIV_LINE}
 ${MODEL_ROWS}
 </details>
 
-<sub>*API list price of the equivalent usage; a subscription bills its flat fee instead.</sub>
+<sub>${COST_NOTE}</sub>
+${MISSING_FACTORS_LINE}
 ${AGENTS_LINE}
-<sub>Local Claude Code sessions on \`${BRANCH}\` · ${MOLECULE_IMG} Estimated by [claude-carbon](${REPO_URL}) · [methodology](${REPO_URL}/blob/main/METHODOLOGY.md) · [turn off](${REPO_URL}#pr-dev-footprint-carbon-pr) · team view · [tokenclimate.com](https://tokenclimate.com/en?ref=carbon-pr)</sub>"
+<sub>Local ${CC_HOST_NAME} sessions on \`${BRANCH}\` · ${MOLECULE_IMG} Estimated by [claude-carbon](${REPO_URL}) · [methodology](${REPO_URL}/blob/main/METHODOLOGY.md) · [turn off](${REPO_URL}#pr-dev-footprint-carbon-pr) · team view · [tokenclimate.com](https://tokenclimate.com/en?ref=carbon-pr)</sub>"
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "$BODY"

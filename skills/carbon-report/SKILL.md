@@ -24,7 +24,12 @@ CFG="$(ccp "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")"
 # A jq the installer fetched into the data folder (a Mac older than macOS 15 has none)
 if ! command -v jq >/dev/null 2>&1 && [ -x "$CFG/claude-carbon/bin/jq" ]; then PATH="$CFG/claude-carbon/bin:$PATH"; fi
 REPO_DIR=""
-if command -v jq >/dev/null 2>&1 && [ -f "$CFG/settings.json" ]; then
+# The Copilot CLI adapter (copilot/run.sh) names its install: Copilot's settings.json may
+# hold another tool's status line.
+if [ "${CLAUDE_CARBON_HOST:-}" = "copilot" ] && [ -n "${CLAUDE_CARBON_DIR:-}" ] && [ -d "$(ccp "$CLAUDE_CARBON_DIR")/scripts" ]; then
+  REPO_DIR="$(ccp "$CLAUDE_CARBON_DIR")"
+fi
+if [ -z "$REPO_DIR" ] && command -v jq >/dev/null 2>&1 && [ -f "$CFG/settings.json" ]; then
   SL_CMD="$(jq -r '.statusLine.command // empty' "$CFG/settings.json" 2>/dev/null)"
   # statusLine.command stores a path, shell-escaped, or in double quotes on Windows:
   # unquote, expand ~ and unescape spaces
@@ -199,7 +204,7 @@ BY_PROJECT="$(sqlite3 -separator '|' "$DB_PATH" \
    ORDER BY SUM(co2_grams) DESC;")"
 
 echo "==============================="
-echo "  claude-carbon report"
+echo "  claude-carbon report$([ "$CC_HOST" = "copilot" ] && printf ' (Copilot CLI)')"
 echo "==============================="
 echo ""
 echo "Today (${TODAY})"
@@ -213,7 +218,7 @@ echo ""
 echo "All time"
 echo "  CO2       : ${ALL_CO2}g"
 echo "  Sessions  : ${ALL_SESSIONS}"
-echo "  Cost      : \$${ALL_COST}"
+echo "  Cost      : $(cc_fmt_cost "$ALL_COST")"
 echo ""
 echo "--- Car equivalent (all-time) ---"
 printf "  %10s %-20s (%s)\n" "$CAR_COUNT" "$CAR_LABEL" "$CAR_SOURCE"
@@ -226,14 +231,14 @@ echo "--- Top 5 sessions by CO2 ---"
 echo "Date        | Project                 | CO2 (g) | Model                          | Cost"
 echo "------------|-------------------------|---------|--------------------------------|--------"
 while IFS='|' read -r date project co2 model cost; do
-  printf "%-11s | %-23s | %-7s | %-30s | \$%s\n" "$date" "$project" "$co2" "$model" "$cost"
+  printf "%-11s | %-23s | %-7s | %-30s | %s\n" "$date" "$project" "$co2" "$model" "$(cc_fmt_cost "$cost" raw)"
 done <<< "$TOP5"
 echo ""
 echo "--- By project ---"
 echo "Project                  | CO2 (g)  | Sessions | Cost"
 echo "-------------------------|----------|----------|--------"
 while IFS='|' read -r project co2 sessions cost; do
-  printf "%-25s | %-8s | %-8s | \$%s\n" "$project" "$co2" "$sessions" "$cost"
+  printf "%-25s | %-8s | %-8s | %s\n" "$project" "$co2" "$sessions" "$(cc_fmt_cost "$cost" raw)"
 done <<< "$BY_PROJECT"
 echo ""
 echo "Team view (same methodology): tokenclimate.com"

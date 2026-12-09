@@ -5,6 +5,8 @@
 [![GitHub release](https://img.shields.io/github/v/release/gwittebolle/claude-carbon)](https://github.com/gwittebolle/claude-carbon/releases)
 [![CI](https://github.com/gwittebolle/claude-carbon/actions/workflows/ci.yml/badge.svg)](https://github.com/gwittebolle/claude-carbon/actions/workflows/ci.yml)
 
+**This fork adds [GitHub Copilot CLI support](#github-copilot-cli)** to [Gaëtan Wittebolle's claude-carbon](https://github.com/gwittebolle/claude-carbon). It shows each Copilot session's estimated CO2e and AI credits in the status line and uses [TokenClimate's published model factors](https://tokenclimate.com/en/models?ref=github) for non-Claude models. The badges above refer to the upstream project.
+
 claude-carbon is an open source Claude Code plugin that tracks the carbon footprint of your sessions: a live CO2 estimate computed locally from your token usage, in the terminal status line and in the Code tab of the Claude desktop app, next to the session's API-equivalent cost. In the desktop app, `/carbon-panel` opens a pane with a pixel molecule coloured by this session's CO2 against the median of your past sessions, your usage over the period you pick, its warming stripes, and a button for your yearly card.
 
 <p align="center"><img src="https://github.com/user-attachments/assets/f52b2653-28b9-4efc-82a6-02dfe256e193" width="480" alt="claude-carbon in 16 seconds: Claude Code never shows its CO2; claude-carbon puts it in the terminal status line, then in the Claude desktop app, where /carbon-panel opens a pane with a pixel molecule coloured by this session's CO2 against the median of your past sessions"></p>
@@ -21,6 +23,8 @@ claude-carbon is an open source Claude Code plugin that tracks the carbon footpr
 > **About the `$` figure.** It is an API equivalent: what your session would cost at Anthropic's pay-as-you-go API list prices. On a Pro, Max or Ultra subscription you do not pay it; it shows the value of what you used, next to its CO2. See [How it works](#how-it-works).
 
 ## Install
+
+For Copilot CLI, use the [fork installation steps below](#github-copilot-cli). The Claude Code instructions in this section install the upstream project.
 
 In Claude Code, type:
 
@@ -84,6 +88,26 @@ You can read [install.sh](install.sh) before running it. Claude Code can also ru
 </details>
 
 Not covered: the chat and Cowork tabs and the web app (claude.ai/code). Their sessions run on Anthropic's servers, so nothing reaches your machine to count.
+
+## GitHub Copilot CLI
+
+The Copilot adapter reads [GitHub Copilot CLI](https://github.com/github/copilot-cli)'s local per-call usage log. With Bash, `jq`, `sqlite3` and `curl` available, clone this fork and run setup:
+
+```bash
+git clone https://github.com/philipps-create/claude-carbon.git
+cd claude-carbon
+bash copilot/setup.sh
+```
+
+Then restart Copilot CLI. The setup records the sessions already on disk in `~/.copilot/claude-carbon/carbon.db`. It sets the status line in `~/.copilot/settings.json`, writes the hooks file `~/.copilot/hooks/claude-carbon.json` and installs three skills in `~/.copilot/skills/`. The hooks save each session at the end of every turn. PR reports are opt-in. Keep the clone in place: the installed hooks and skills run scripts from it.
+
+- Status line: `🌿 12gCO₂ · 23.4 AIC · today 85gCO₂`, the session's CO2 and AI credits, live, then today's CO2 across your Copilot sessions.
+- `/carbon-report`, `/carbon-card` and `/carbon-pr`: the reports above, on your Copilot sessions, with AI credits (AIC) in place of the API-price cost. The cards go to `~/Downloads/claude-carbon-copilot/` (needs Node.js). The PR comment is separate from the Claude Code one.
+- Non-Claude models use TokenClimate's published per-model input/output factors, fetched from their model pages and cached locally for 24 hours (see [METHODOLOGY.md](METHODOLOGY.md#github-copilot-cli-model-specific-tokenclimate-factors)). The status line reads cache only. If a model page cannot provide a factor, its tokens and credits remain counted, its CO2 is 0, and the status line and reports identify it; there is no price-based fallback. Bring-your-own-key models count at 0 g.
+- Another status line is left in place. `setup.sh --replace` takes its place, or that status line can print `copilot/statusline.sh --segment`.
+- `bash copilot/setup.sh --uninstall` removes the status line, the hooks and the skills, and keeps the database (`--purge` deletes it).
+
+Copilot's data lives apart from Claude Code's, so using both tools never mixes the two histories. TokenClimate lookups request public model pages by model slug; they do not upload session logs or token counts.
 
 ## Example report
 

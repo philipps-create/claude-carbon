@@ -15,6 +15,25 @@ if [ -n "${CC_PORTABLE_LIB:-}" ]; then
 fi
 CC_PORTABLE_LIB=1
 
+# ── Host ────────────────────────────────────────────────────────────────────
+# The tool whose sessions the database holds. CLAUDE_CARBON_HOST=copilot is set by the
+# GitHub Copilot CLI adapter (copilot/): its database keeps AI credits (AIC) in the
+# cost_usd columns, and the reports, the card and the PR report name Copilot CLI.
+# shellcheck disable=SC2034 # read by the scripts that source this file
+if [ "${CLAUDE_CARBON_HOST:-claude}" = "copilot" ]; then
+  CC_HOST="copilot"; CC_HOST_NAME="Copilot CLI"
+else
+  CC_HOST="claude"; CC_HOST_NAME="Claude Code"
+fi
+
+# cc_fmt_cost <amount> [decimals|raw]: "$1.23" for Claude Code, "1.23 AIC" for Copilot CLI.
+# raw keeps the amount as given (a figure sqlite already rounded).
+cc_fmt_cost() {
+  local v="${1:-0}"
+  [ "${2:-2}" = "raw" ] || v="$(LC_ALL=C awk -v a="$v" -v d="${2:-2}" 'BEGIN { printf ("%." (d + 0) "f"), a + 0 }')"
+  if [ "$CC_HOST" = "copilot" ]; then printf '%s AIC' "$v"; else printf '$%s' "$v"; fi
+}
+
 # ── Platform ────────────────────────────────────────────────────────────────
 # CC_OS is resolved once at source time, without a subshell: the status line runs
 # this on every turn, so a `uname` spawn per call would be felt. $OSTYPE is a bash

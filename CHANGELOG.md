@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### fix: Copilot non-Claude CO2 uses TokenClimate's published model factors
+
+The Copilot adapter now fetches input/output gCO2e factors and confidence/version metadata
+from TokenClimate's public model-page structured data, caches them for 24 hours, and uses a
+stale successful value during an outage. The status line is cache-only. Models without a
+published factor keep their tokens and AI credits but contribute 0 CO2; report and PR output
+identify them. The old Copilot-price proxy is removed. Claude factors and BYOK handling are
+unchanged.
+
+### feat: GitHub Copilot CLI support (copilot/)
+
+`bash copilot/setup.sh` brings the estimate to GitHub Copilot CLI. It sets a status line
+showing the session's CO2 and AI credits, live, and today's CO2. Hooks record each session at
+the end of every turn in `~/.copilot/claude-carbon/carbon.db`, and the sessions already on
+disk are backfilled. `/carbon-report`, `/carbon-card` and `/carbon-pr` run as Copilot skills.
+Tokens come from Copilot's per-call `session.usage_record` events, deduplicated, without a
+fork's copied calls. Claude models keep their factors. GPT, Gemini and other models use
+TokenClimate's model-specific factors (`data/copilot-factors.json`, METHODOLOGY.md), and
+bring-your-own-key calls count at 0 g. The shared report, card and PR
+scripts take `CLAUDE_CARBON_HOST=copilot` for the wording and for AI credits in place of the
+API-price cost. The Copilot PR comment has a marker of its own. `recompute.sh` leaves Copilot
+rows alone. Claude Code output is unchanged.
+
 ## 2026-12-08
 
 ### feat: reports, card and monthly hint date the CO2 by the hour too

@@ -60,8 +60,10 @@ done
 
 EXCLUDE_MODELS="$(cc_exclude_regex "$FACTORS_FILE")"
 
-# Rows recompute may touch: raw-token rows (methodology_version >= 2) not excluded.
-ELIGIBLE="methodology_version >= 2 AND COALESCE(excluded, 0) = 0 AND ${CC_NOT_FROZEN}"
+# Rows recompute may touch: raw-token rows (methodology_version >= 2) not excluded. Rows of
+# the Copilot CLI adapter are left out: their factors come from data/copilot-factors.json and
+# their cost column holds AI credits; copilot/backfill.sh re-derives them from their logs.
+ELIGIBLE="methodology_version >= 2 AND COALESCE(excluded, 0) = 0 AND ${CC_NOT_FROZEN} AND COALESCE(source, '') <> 'copilot'"
 HAS_CHILDREN="EXISTS (SELECT 1 FROM session_models m WHERE m.session_id = sessions.session_id)"
 # An agent's share for /carbon-pr (agent_usage) holds tokens its session's row also holds:
 # re-derived alike, it keeps matching it. Its session may not be recorded yet (still

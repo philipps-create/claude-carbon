@@ -380,9 +380,18 @@ done
 # ── Generate HTML files ─────────────────────────────────────
 echo "Generating HTML variants..."
 
+# Copilot CLI (CLAUDE_CARBON_HOST=copilot): the tool's name, and AI credits where the
+# templates print an API-price cost in dollars. Applied before the placeholders are filled.
+HOST_SED=()
+if [ "$CC_HOST" = "copilot" ]; then
+  HOST_SED=(-e "s|Claude Carbon Report|Copilot Carbon Report|g" -e "s|Claude Code|Copilot CLI|g"
+    -e "s|\\\${{TOTAL_COST}}|{{TOTAL_COST}} AIC|g"
+    -e "s|estimated API cost|AI credits used|g" -e "s|coût API estimé|crédits IA utilisés|g")
+fi
+
 inject_common() {
   local src="$1" dst="$2"
-  sed \
+  sed ${HOST_SED[@]+"${HOST_SED[@]}"} \
     -e "s|{{TODAY}}|${DATE_STAMP}|g" \
     -e "s|{{SINCE_LABEL}}|${SINCE_LABEL}|g" \
     -e "s|{{TOTAL_CO2_VALUE}}|${TOTAL_CO2_VALUE}|g" \
@@ -525,7 +534,7 @@ if [ ! -f "${STATE_DIR}/card-tokens-with-cache" ]; then
   fi
   { mkdir -p "$STATE_DIR" && : > "${STATE_DIR}/card-tokens-with-cache"; } 2>/dev/null || true
 fi
-echo "Totals since ${SINCE_LABEL_EN}: ${TOTAL_CO2_VALUE} ${TOTAL_CO2_UNIT} CO2e · \$${TOTAL_COST} · ${EQUIV_KM} ${EQUIV_UNIT} by car (${EQUIV_SRC}) · ${TOTAL_SESSIONS} sessions"
+echo "Totals since ${SINCE_LABEL_EN}: ${TOTAL_CO2_VALUE} ${TOTAL_CO2_UNIT} CO2e · $(cc_fmt_cost "$TOTAL_COST" 0) · ${EQUIV_KM} ${EQUIV_UNIT} by car (${EQUIV_SRC}) · ${TOTAL_SESSIONS} sessions"
 
 # The card put in front of the user: the French one on the French locale, which is also the set whose figure the Totals line quotes.
 if [ "$LANG_FILTER" = "fr" ] || { [ -z "$LANG_FILTER" ] && [ "$EQUIV_SET" = "fr" ]; }; then

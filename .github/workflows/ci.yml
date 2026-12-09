@@ -160,6 +160,11 @@ jobs:
       - name: Sessions dated by the hour
         run: bash tests/run-hours-tests.sh
 
+      # The GitHub Copilot CLI adapter (copilot/): synthetic session logs in a throwaway
+      # COPILOT_HOME, through the parser, the hooks, the reports and setup/uninstall.
+      - name: Copilot CLI adapter
+        run: bash tests/run-copilot-tests.sh
+
   portability:
     name: portability contract
     runs-on: ubuntu-latest
@@ -255,6 +260,10 @@ jobs:
       - name: Per-model split
         if: always()
         run: /bin/bash tests/run-per-model-tests.sh
+
+      - name: Copilot CLI adapter
+        if: always()
+        run: /bin/bash tests/run-copilot-tests.sh
 
       - name: Usage cache
         if: always()
